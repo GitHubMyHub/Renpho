@@ -2,6 +2,9 @@ package com.omnitracker.renpho.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.omnitracker.renpho.background.BackgroundMeasureSync
+import com.omnitracker.renpho.background.BackgroundScanRegistrar
+import com.omnitracker.renpho.background.CompanionLink
 import com.omnitracker.renpho.core.presentation.UnitFormatter
 import com.omnitracker.renpho.domain.MeasurementDataSource
 import com.omnitracker.renpho.domain.MeasurementFactory
@@ -36,9 +39,28 @@ data class SettingsState(
     val heightUnit: HeightUnit = HeightUnit.CM,
     val goalText: String? = null,
     val pairedScaleName: String? = null,
+    val autoMeasureInApp: Boolean = true,
+    val backgroundMeasure: Boolean = false,
+    val backgroundSupported: Boolean = true,
+    /** Background weigh-ins still work, but their results can't be shown. */
+    val notificationsBlocked: Boolean = false,
+    /** Null while background measuring is off. */
+    val companionStatus: CompanionStatus? = null,
+    val showLinkDialog: Boolean = false,
     val measurementCount: Int = 0,
     val goalDialog: GoalDialogUi? = null,
     val showDeleteAllDialog: Boolean = false,
+)
+
+enum class CompanionStatus { NOT_SUPPORTED, NOT_LINKED, LINKING, LINKED }
+
+/** Screen-local state that is not stored in preferences. */
+private data class Extras(
+    val notificationsEnabled: Boolean = true,
+    val linking: Boolean = false,
+    val showLinkDialog: Boolean = false,
+    /** Bumped to re-read the companion association from the system. */
+    val companionTick: Int = 0,
 )
 
 data class GoalDialogUi(val value: String, val isError: Boolean = false)
@@ -53,6 +75,14 @@ sealed interface SettingsAction {
     data object OnGoalRemove : SettingsAction
     data object OnGoalDismiss : SettingsAction
     data object OnForgetScaleClick : SettingsAction
+    data class OnAutoInAppToggle(val enabled: Boolean) : SettingsAction
+    data class OnBackgroundToggle(val enabled: Boolean) : SettingsAction
+    data class OnNotificationStatus(val enabled: Boolean) : SettingsAction
+    data object OnAllowNotificationsClick : SettingsAction
+    data object OnLinkScaleClick : SettingsAction
+    data object OnLinkDialogConfirm : SettingsAction
+    data object OnLinkDialogDismiss : SettingsAction
+    data class OnCompanionLinkResult(val success: Boolean) : SettingsAction
     data object OnExportClick : SettingsAction
     data object OnDeleteAllClick : SettingsAction
     data object OnDeleteAllConfirm : SettingsAction
@@ -62,14 +92,22 @@ sealed interface SettingsAction {
 sealed interface SettingsEvent {
     data object NavigateToEditProfile : SettingsEvent
     data class ShareCsv(val csv: String) : SettingsEvent
+    data object RequestNotificationPermission : SettingsEvent
+    data object OpenNotificationSettings : SettingsEvent
+    data class RequestCompanionLink(val address: String) : SettingsEvent
 }
 
 class SettingsViewModel(
     private val preferences: UserPreferences,
     private val measurements: MeasurementDataSource,
+    private val companion: CompanionLink,
+    private val backgroundSync: BackgroundMeasureSync,
 ) : ViewModel() {
 
+    private val backgroundSupported = BackgroundScanRegistrar.isSupported()
+
     private val dialogs = MutableStateFlow(SettingsState())
+    private val extras = MutableStateFlow(Extras())
 
     private val _events = Channel<SettingsEvent>()
     val events = _events.receiveAsFlow()
@@ -79,7 +117,9 @@ class SettingsViewModel(
         preferences.settings,
         measurements.observeAll(),
         dialogs,
-    ) { profile, settings, list, d ->
+        extras,
+    ) { profile, settings, list, d, x ->
+        val address = settings.pairedScale?.address
         SettingsState(
             profile = profile?.let {
                 ProfileSummaryUi(
@@ -93,6 +133,17 @@ class SettingsViewModel(
             heightUnit = settings.heightUnit,
             goalText = profile?.goalWeightKg?.let { UnitFormatter.weight(it, settings.weightUnit) },
             pairedScaleName = settings.pairedScale?.name,
+            autoMeasureInApp = settings.autoMeasureInApp,
+            backgroundMeasure = settings.backgroundMeasure && backgroundSupported,
+            backgroundSupported = backgroundSupported,
+            notificationsBlocked = settings.backgroundMeasure && !x.notificationsEnabled,
+            companionStatus = if (!settings.backgroundMeasure || address == null || !backgroundSupported) null else when {
+                !companion.isSupported -> CompanionStatus.NOT_SUPPORTED
+                x.linking -> CompanionStatus.LINKING
+                companion.isLinked(address) -> CompanionStatus.LINKED
+                else -> CompanionStatus.NOT_LINKED
+            },
+            showLinkDialog = x.showLinkDialog,
             measurementCount = list.size,
             goalDialog = d.goalDialog,
             showDeleteAllDialog = d.showDeleteAllDialog,
@@ -130,6 +181,36 @@ class SettingsViewModel(
             }
             SettingsAction.OnGoalDismiss -> dialogs.update { it.copy(goalDialog = null) }
             SettingsAction.OnForgetScaleClick -> viewModelScope.launch { preferences.setPairedScale(null) }
+            is SettingsAction.OnAutoInAppToggle -> viewModelScope.launch { preferences.setAutoMeasureInApp(action.enabled) }
+            is SettingsAction.OnBackgroundToggle -> viewModelScope.launch {
+                // Weigh-ins are saved either way; notifications only show the result
+                preferences.setBackgroundMeasure(action.enabled)
+                if (action.enabled) {
+                    _events.send(SettingsEvent.RequestNotificationPermission)
+                    // Offer the companion link right away - it makes background measuring robust
+                    val address = preferences.settings.first().pairedScale?.address
+                    if (address != null && companion.isSupported && !companion.isLinked(address)) {
+                        extras.update { it.copy(showLinkDialog = true) }
+                    }
+                }
+            }
+            is SettingsAction.OnNotificationStatus -> extras.update {
+                it.copy(notificationsEnabled = action.enabled, companionTick = it.companionTick + 1)
+            }
+            SettingsAction.OnLinkScaleClick -> extras.update { it.copy(showLinkDialog = true) }
+            SettingsAction.OnLinkDialogDismiss -> extras.update { it.copy(showLinkDialog = false) }
+            SettingsAction.OnLinkDialogConfirm -> viewModelScope.launch {
+                extras.update { it.copy(showLinkDialog = false) }
+                val address = preferences.settings.first().pairedScale?.address ?: return@launch
+                extras.update { it.copy(linking = true) }
+                _events.send(SettingsEvent.RequestCompanionLink(address))
+            }
+            is SettingsAction.OnCompanionLinkResult -> {
+                extras.update { it.copy(linking = false, companionTick = it.companionTick + 1) }
+                // Start observing the newly linked scale
+                if (action.success) backgroundSync.refresh()
+            }
+            SettingsAction.OnAllowNotificationsClick -> send(SettingsEvent.OpenNotificationSettings)
             SettingsAction.OnExportClick -> viewModelScope.launch {
                 send(SettingsEvent.ShareCsv(toCsv(measurements.observeAll().first())))
             }

@@ -136,6 +136,31 @@
     <string name="add_hint">Manual entries contain weight and BMI only.</string>
     <string name="error_weight_invalid">Enter a weight between 2 and 300 kg</string>
 
+    <!-- Automatic measuring -->
+    <string name="auto_details">Details</string>
+    <string name="settings_auto">Automatic measuring</string>
+    <string name="settings_auto_in_app">Measure when app is open</string>
+    <string name="settings_auto_in_app_desc">Just step on the scale while the app is open - no button needed.</string>
+    <string name="settings_background">Measure in background</string>
+    <string name="settings_background_desc">Saves weigh-ins even when the app is closed and shows the result as a notification.</string>
+    <string name="settings_background_unsupported">Requires Android 12 or newer.</string>
+    <string name="settings_auto_needs_scale">Pair your scale first with \"Step on scale\".</string>
+    <string name="settings_notifications_blocked">Notifications are off - background weigh-ins are saved, but you won\'t see the result.</string>
+    <string name="settings_notifications_allow">Allow</string>
+    <string name="companion_linked">Linked as companion device - works even after restarts.</string>
+    <string name="companion_not_linked">Link your scale for the most reliable background measuring.</string>
+    <string name="companion_linking">Looking for your scale…</string>
+    <string name="companion_link">Link</string>
+    <string name="companion_dialog_title">Link your scale</string>
+    <string name="companion_dialog_text">Step on the scale now so Android can find it, then confirm \"%1$s\" in the next dialog. Android will then wake the app whenever you use the scale.</string>
+    <string name="companion_dialog_continue">Continue</string>
+    <string name="companion_dialog_later">Later</string>
+    <string name="notification_channel_measurements">Measurements</string>
+    <string name="notification_measuring_title">Measuring…</string>
+    <string name="notification_connecting">Connecting to your scale</string>
+    <string name="notification_saved_title">%1$s saved</string>
+    <string name="notification_saved_text">Body fat %1$s · tap for details</string>
+
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_profile">Profile</string>

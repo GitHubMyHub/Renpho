@@ -1,6 +1,28 @@
 package com.omnitracker.renpho.feature.settings
 
+import android.Manifest
+import android.app.Activity
+import android.content.IntentSender
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material3.CircularProgressIndicator
+import com.omnitracker.renpho.background.CompanionLink
+import org.koin.compose.koinInject
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,9 +88,55 @@ fun SettingsRoot(
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
     }
+    fun notificationsEnabled() = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { viewModel.onAction(SettingsAction.OnNotificationStatus(notificationsEnabled())) }
+
+    val companionLink: CompanionLink = koinInject()
+    val linkLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        // Success is reported by CompanionLink.LinkCallback.onLinked
+        if (result.resultCode != Activity.RESULT_OK) viewModel.onAction(SettingsAction.OnCompanionLinkResult(false))
+    }
+
+    // Re-check when coming back from the system settings
+    LifecycleResumeEffect(Unit) {
+        viewModel.onAction(SettingsAction.OnNotificationStatus(notificationsEnabled()))
+        onPauseOrDispose { }
+    }
+
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
             SettingsEvent.NavigateToEditProfile -> onEditProfile()
+            SettingsEvent.RequestNotificationPermission -> {
+                val needsRequest = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                if (needsRequest) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else viewModel.onAction(SettingsAction.OnNotificationStatus(notificationsEnabled()))
+            }
+            is SettingsEvent.RequestCompanionLink -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                companionLink.requestLink(event.address, object : CompanionLink.LinkCallback {
+                    override fun onPending(intentSender: IntentSender) =
+                        linkLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+
+                    override fun onLinked() = viewModel.onAction(SettingsAction.OnCompanionLinkResult(true))
+                    override fun onFailed(reason: String?) =
+                        viewModel.onAction(SettingsAction.OnCompanionLinkResult(false))
+                })
+            }
+            SettingsEvent.OpenNotificationSettings -> {
+                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                }
+                context.startActivity(intent)
+            }
             is SettingsEvent.ShareCsv -> {
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/csv"
@@ -177,6 +245,58 @@ fun SettingsScreen(
                 }
             }
 
+            SectionTitle(stringResource(R.string.settings_auto))
+            Card(Modifier.fillMaxWidth()) {
+                val hasScale = state.pairedScaleName != null
+                SwitchRow(
+                    title = stringResource(R.string.settings_auto_in_app),
+                    description = stringResource(
+                        if (hasScale) R.string.settings_auto_in_app_desc else R.string.settings_auto_needs_scale,
+                    ),
+                    checked = state.autoMeasureInApp,
+                    enabled = true,
+                    onCheckedChange = { onAction(SettingsAction.OnAutoInAppToggle(it)) },
+                )
+                HorizontalDivider()
+                SwitchRow(
+                    title = stringResource(R.string.settings_background),
+                    description = stringResource(
+                        when {
+                            !state.backgroundSupported -> R.string.settings_background_unsupported
+                            !hasScale -> R.string.settings_auto_needs_scale
+                            else -> R.string.settings_background_desc
+                        },
+                    ),
+                    checked = state.backgroundMeasure,
+                    enabled = state.backgroundSupported && hasScale,
+                    onCheckedChange = { onAction(SettingsAction.OnBackgroundToggle(it)) },
+                )
+                state.companionStatus?.let { status ->
+                    CompanionRow(status, onLinkClick = { onAction(SettingsAction.OnLinkScaleClick) })
+                }
+                if (state.notificationsBlocked) {
+                    Row(
+                        Modifier.padding(start = 16.dp, end = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.NotificationsOff, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            stringResource(R.string.settings_notifications_blocked),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { onAction(SettingsAction.OnAllowNotificationsClick) }) {
+                            Text(stringResource(R.string.settings_notifications_allow))
+                        }
+                    }
+                }
+            }
+
             SectionTitle(stringResource(R.string.settings_data))
             Card(Modifier.fillMaxWidth()) {
                 SettingsRow(
@@ -245,6 +365,25 @@ fun SettingsScreen(
         )
     }
 
+    if (state.showLinkDialog) {
+        AlertDialog(
+            onDismissRequest = { onAction(SettingsAction.OnLinkDialogDismiss) },
+            icon = { Icon(Icons.Filled.Link, contentDescription = null) },
+            title = { Text(stringResource(R.string.companion_dialog_title)) },
+            text = { Text(stringResource(R.string.companion_dialog_text, state.pairedScaleName.orEmpty())) },
+            confirmButton = {
+                TextButton(onClick = { onAction(SettingsAction.OnLinkDialogConfirm) }) {
+                    Text(stringResource(R.string.companion_dialog_continue))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onAction(SettingsAction.OnLinkDialogDismiss) }) {
+                    Text(stringResource(R.string.companion_dialog_later))
+                }
+            },
+        )
+    }
+
     if (state.showDeleteAllDialog) {
         AlertDialog(
             onDismissRequest = { onAction(SettingsAction.OnDeleteAllDismiss) },
@@ -257,6 +396,70 @@ fun SettingsScreen(
                 TextButton(onClick = { onAction(SettingsAction.OnDeleteAllDismiss) }) { Text(stringResource(R.string.cancel)) }
             },
         )
+    }
+}
+
+@Composable
+private fun CompanionRow(status: CompanionStatus, onLinkClick: () -> Unit) {
+    if (status == CompanionStatus.NOT_SUPPORTED) return
+    Row(
+        Modifier.padding(start = 16.dp, end = 8.dp, bottom = 8.dp).heightIn(min = 40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val linked = status == CompanionStatus.LINKED
+        if (status == CompanionStatus.LINKING) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(
+                if (linked) Icons.Filled.Link else Icons.Filled.LinkOff, contentDescription = null,
+                tint = if (linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+        Text(
+            stringResource(
+                when (status) {
+                    CompanionStatus.LINKED -> R.string.companion_linked
+                    CompanionStatus.LINKING -> R.string.companion_linking
+                    else -> R.string.companion_not_linked
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        if (status == CompanionStatus.NOT_LINKED) {
+            TextButton(onClick = onLinkClick) { Text(stringResource(R.string.companion_link)) }
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+            )
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.size(12.dp))
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

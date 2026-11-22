@@ -27,6 +27,8 @@ interface UserPreferences {
     suspend fun setHeightUnit(unit: HeightUnit)
     suspend fun setGoalWeight(goalWeightKg: Float?)
     suspend fun setPairedScale(scale: PairedScale?)
+    suspend fun setAutoMeasureInApp(enabled: Boolean)
+    suspend fun setBackgroundMeasure(enabled: Boolean)
 
     /** Formula version stored measurements were last calculated with. */
     suspend fun getCalcVersion(): Int

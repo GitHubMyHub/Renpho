@@ -4,6 +4,16 @@ import android.content.Context
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
 import com.omnitracker.renpho.MainViewModel
+import com.omnitracker.renpho.background.BackgroundMeasureSync
+import com.omnitracker.renpho.background.BackgroundMeasurer
+import com.omnitracker.renpho.background.BackgroundScanRegistrar
+import com.omnitracker.renpho.background.CompanionLink
+import com.omnitracker.renpho.domain.MeasurementRecorder
+import com.omnitracker.renpho.feature.automeasure.AutoMeasureController
+import com.omnitracker.renpho.feature.automeasure.AutoMeasureViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import com.omnitracker.renpho.data.ble.AndroidBleScaleManager
 import com.omnitracker.renpho.data.local.DataStoreUserPreferences
 import com.omnitracker.renpho.data.local.MeasurementDatabase
@@ -28,6 +38,14 @@ import org.koin.dsl.module
 private val Context.userDataStore by preferencesDataStore(name = "user_preferences")
 
 val dataModule = module {
+    single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    // Lambda form: the optional clock parameter must keep its default
+    single { MeasurementRecorder(get(), get()) }
+    singleOf(::AutoMeasureController)
+    singleOf(::BackgroundScanRegistrar)
+    singleOf(::BackgroundMeasurer)
+    singleOf(::CompanionLink)
+    singleOf(::BackgroundMeasureSync)
     single {
         Room.databaseBuilder(androidContext(), MeasurementDatabase::class.java, "measurements.db")
             .addMigrations(MeasurementDatabase.MIGRATION_1_2, MeasurementDatabase.MIGRATION_2_3)
@@ -49,4 +67,5 @@ val presentationModule = module {
     viewModelOf(::MeasurementDetailViewModel)
     viewModelOf(::AddEntryViewModel)
     viewModelOf(::SettingsViewModel)
+    viewModelOf(::AutoMeasureViewModel)
 }

@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
@@ -73,13 +74,16 @@ class AndroidBleScaleManager(
     private var isScanning = false
 
     @Volatile
+    private var scanTarget: String? = null
+
+    @Volatile
     private var connection: Connection? = null
 
     // ---------------------------------------------------------------- scanning
 
     override fun isBluetoothEnabled(): Boolean = adapter?.isEnabled == true
 
-    override fun startScan() {
+    override fun startScan(targetAddress: String?, timeoutMs: Long?) {
         val preflightError = preflight()
         if (preflightError != null) {
             _status.value = ScaleStatus.Failed(preflightError)
@@ -95,9 +99,12 @@ class AndroidBleScaleManager(
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
+        scanTarget = targetAddress
+        // No service filter: many QN scales do not advertise their service UUID.
+        // A device-address filter is used for long-running scans of a paired scale.
+        val filters = targetAddress?.let { listOf(ScanFilter.Builder().setDeviceAddress(it).build()) }
         try {
-            // No service filter: many QN scales do not advertise their service UUID
-            scanner.startScan(null, settings, scanCallback)
+            scanner.startScan(filters, settings, scanCallback)
             isScanning = true
             _status.value = ScaleStatus.Scanning
         } catch (e: Exception) {
@@ -105,8 +112,9 @@ class AndroidBleScaleManager(
             _status.value = ScaleStatus.Failed(ScaleError.SCAN_FAILED)
             return
         }
+        if (timeoutMs == null) return
         scanTimeoutJob = scope.launch {
-            delay(SCAN_TIMEOUT_MS)
+            delay(timeoutMs)
             if (isScanning) {
                 stopScan()
                 _status.value = ScaleStatus.Idle
@@ -132,7 +140,7 @@ class AndroidBleScaleManager(
             val record = result.scanRecord
             val name = record?.deviceName ?: safeDeviceName(result.device) ?: return
             val services = record?.serviceUuids?.map { it.uuid }.orEmpty()
-            if (!isSupportedScale(name, services)) return
+            if (scanTarget != result.device.address && !isSupportedScale(name, services)) return
             val scale = DiscoveredScale(result.device.address, name, result.rssi)
             _discovered.update { list ->
                 (list.filterNot { it.address == scale.address } + scale).sortedByDescending { it.rssi }
@@ -186,7 +194,7 @@ class AndroidBleScaleManager(
         else -> null
     }
 
-    private fun hasPermissions(): Boolean = requiredPermissions().all {
+    override fun hasPermissions(): Boolean = requiredPermissions().all {
         ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
     }
 
@@ -443,7 +451,6 @@ class AndroidBleScaleManager(
 
     companion object {
         private const val TAG = "BleScale"
-        private const val SCAN_TIMEOUT_MS = 60_000L
         private const val CONNECT_TIMEOUT_MS = 15_000L
         private const val OPERATION_TIMEOUT_MS = 3_000L
         private const val FINAL_DEBOUNCE_MS = 1_500L

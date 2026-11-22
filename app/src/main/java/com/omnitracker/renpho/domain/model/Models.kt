@@ -26,6 +26,10 @@ data class AppSettings(
     val weightUnit: WeightUnit = WeightUnit.KG,
     val heightUnit: HeightUnit = HeightUnit.CM,
     val pairedScale: PairedScale? = null,
+    /** Measure automatically whenever the app is open (paired scale required). */
+    val autoMeasureInApp: Boolean = true,
+    /** Measure even when the app is closed (Android 12+). */
+    val backgroundMeasure: Boolean = false,
 )
 
 enum class MeasurementSource { SCALE, MANUAL }

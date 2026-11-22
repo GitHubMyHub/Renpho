@@ -43,8 +43,16 @@ interface ScaleManager {
     val readings: Flow<ScaleReading>
 
     fun isBluetoothEnabled(): Boolean
-    fun startScan()
+    fun hasPermissions(): Boolean
+
+    /**
+     * @param targetAddress only report this device (hardware-filtered scan, battery friendly)
+     * @param timeoutMs stop after this time; null = scan until [stopScan]
+     */
+    fun startScan(targetAddress: String? = null, timeoutMs: Long? = DEFAULT_SCAN_TIMEOUT_MS)
     fun stopScan()
     fun connect(address: String)
     fun disconnect()
 }
+
+const val DEFAULT_SCAN_TIMEOUT_MS = 60_000L

@@ -29,6 +29,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.omnitracker.renpho.R
 import com.omnitracker.renpho.feature.addentry.AddEntryRoot
+import com.omnitracker.renpho.feature.automeasure.AutoMeasureRoot
 import com.omnitracker.renpho.feature.dashboard.DashboardRoot
 import com.omnitracker.renpho.feature.history.HistoryRoot
 import com.omnitracker.renpho.feature.history.MeasurementDetailRoot
@@ -144,6 +145,8 @@ fun AppNavHost(
                     MeasurementDetailRoot(onBack = { navController.popBackStack() })
                 }
             }
+            // Pops up whenever the paired scale measures while the app is open
+            AutoMeasureRoot(onShowMeasurement = { id -> navController.navigate(MeasurementDetailRoute(id)) })
         }
     }
 }

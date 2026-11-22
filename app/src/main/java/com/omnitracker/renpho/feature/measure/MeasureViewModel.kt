@@ -7,11 +7,10 @@ import com.omnitracker.renpho.core.presentation.Metric
 import com.omnitracker.renpho.core.presentation.UnitFormatter
 import com.omnitracker.renpho.core.presentation.toMetricValues
 import com.omnitracker.renpho.domain.MeasurementDataSource
-import com.omnitracker.renpho.domain.MeasurementFactory
+import com.omnitracker.renpho.domain.MeasurementRecorder
+import com.omnitracker.renpho.feature.automeasure.AutoMeasureController
 import com.omnitracker.renpho.domain.UserPreferences
 import com.omnitracker.renpho.domain.model.AppSettings
-import com.omnitracker.renpho.domain.model.MeasurementSource
-import com.omnitracker.renpho.domain.model.PairedScale
 import com.omnitracker.renpho.domain.scale.DiscoveredScale
 import com.omnitracker.renpho.domain.scale.ScaleError
 import com.omnitracker.renpho.domain.scale.ScaleManager
@@ -75,6 +74,8 @@ class MeasureViewModel(
     private val scaleManager: ScaleManager,
     private val measurements: MeasurementDataSource,
     private val preferences: UserPreferences,
+    private val recorder: MeasurementRecorder,
+    private val autoMeasure: AutoMeasureController,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MeasureState())
@@ -90,6 +91,8 @@ class MeasureViewModel(
     private var settings = AppSettings()
 
     init {
+        // This screen owns the Bluetooth connection while it is open
+        autoMeasure.pause()
         viewModelScope.launch {
             preferences.settings.collect { s ->
                 settings = s
@@ -190,26 +193,18 @@ class MeasureViewModel(
     private suspend fun onReading(reading: ScaleReading) {
         if (!active) return
         active = false
-        val profile = preferences.profile.first()
-        if (profile == null) {
-            setPhase(MeasurePhase.Error(R.string.measure_no_profile))
-            return
-        }
-        val measurement = MeasurementFactory.create(
-            profile = profile,
-            weightKg = reading.weightKg,
-            impedanceOhm = reading.impedanceOhm,
-            source = MeasurementSource.SCALE,
-            deviceBodyFatPercent = reading.deviceBodyFatPercent,
-        )
-        val id = measurements.insert(measurement)
-
-        // Remember the scale so future measurements connect automatically
         val address = connectedAddress
-        if (address != null && settings.pairedScale?.address != address) {
-            val name = _state.value.discovered.firstOrNull { it.address == address }?.name ?: address
-            preferences.setPairedScale(PairedScale(address, name))
+        val name = _state.value.discovered.firstOrNull { it.address == address }?.name
+        val measurement = when (val result = recorder.record(reading, address, name)) {
+            is MeasurementRecorder.Result.Saved -> result.measurement
+            is MeasurementRecorder.Result.Duplicate -> result.measurement
+            MeasurementRecorder.Result.NoProfile -> {
+                setPhase(MeasurePhase.Error(R.string.measure_no_profile))
+                return
+            }
         }
+        val id = measurement.id
+        val profile = preferences.profile.first()
 
         val keyMetrics = listOf(Metric.BMI, Metric.BODY_FAT, Metric.VISCERAL_FAT, Metric.MUSCLE_MASS, Metric.WATER)
         setPhase(
@@ -217,7 +212,7 @@ class MeasureViewModel(
                 measurementId = id,
                 weightText = UnitFormatter.weight(measurement.weightKg, settings.weightUnit),
                 hasComposition = measurement.composition.hasBodyComposition,
-                metrics = measurement.copy(id = id).toMetricValues(profile, settings.weightUnit, keyMetrics),
+                metrics = measurement.toMetricValues(profile, settings.weightUnit, keyMetrics),
             ),
         )
         // Give the scale time to receive the acknowledgement before disconnecting
@@ -239,6 +234,7 @@ class MeasureViewModel(
 
     override fun onCleared() {
         stop()
+        autoMeasure.resume()
         super.onCleared()
     }
 }
