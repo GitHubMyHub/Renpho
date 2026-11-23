@@ -29,6 +29,7 @@ class MeasurementRecorderTest {
             items.value = items.value + measurement.copy(id = id)
             return id
         }
+        override suspend fun insertAll(measurements: List<Measurement>) { measurements.forEach { insert(it) } }
         override suspend fun delete(id: Long) { items.value = items.value.filterNot { it.id == id } }
         override suspend fun deleteAll() { items.value = emptyList() }
     }

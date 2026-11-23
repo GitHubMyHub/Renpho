@@ -1,6 +1,8 @@
 package com.omnitracker.renpho
 
+import android.content.Intent
 import android.os.Bundle
+import com.omnitracker.renpho.feature.importdata.PendingImport
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,8 +21,24 @@ import com.omnitracker.renpho.ui.theme.RenphoTheme
 import org.koin.compose.viewmodel.koinViewModel
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** Absolute path of a CSV received via share, to be imported. */
+        const val EXTRA_IMPORT_FILE = "import_file"
+    }
+
     private val autoMeasure: AutoMeasureController by inject()
     private val backgroundSync: BackgroundMeasureSync by inject()
+    private val pendingImport: PendingImport by inject()
+
+    private fun handleImport(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_IMPORT_FILE)?.let(pendingImport::offer)
+        intent?.removeExtra(EXTRA_IMPORT_FILE)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleImport(intent)
+    }
 
     override fun onResume() {
         super.onResume()
@@ -30,6 +48,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleImport(intent)
         enableEdgeToEdge()
         setContent {
             RenphoTheme {

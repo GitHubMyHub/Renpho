@@ -19,7 +19,8 @@ class MeasurementRecalculator(
     suspend fun runIfNeeded() {
         if (preferences.getCalcVersion() >= BodyCompositionCalculator.CALC_VERSION) return
         val profile = preferences.profile.first() ?: return
-        val updated = dao.getAll().map { e ->
+        // Imported values come from another app's algorithm and have no raw impedance
+        val updated = dao.getAll().filter { it.source != MeasurementSource.IMPORTED.name }.map { e ->
             val m = e.toMeasurement()
             // Standard (BCS) scales without impedance report body fat themselves
             val deviceBodyFat = if (m.impedanceOhm == null && m.source == MeasurementSource.SCALE) {

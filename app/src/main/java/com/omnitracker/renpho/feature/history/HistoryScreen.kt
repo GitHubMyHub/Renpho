@@ -20,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
+import com.omnitracker.renpho.domain.model.MeasurementSource
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -191,8 +193,12 @@ private fun HistoryRow(item: HistoryItemUi, metric: Metric, onClick: () -> Unit)
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            if (item.isManual) Icons.Filled.Edit else Icons.Filled.Bluetooth,
-            contentDescription = stringResource(if (item.isManual) R.string.source_manual else R.string.source_scale),
+            when (item.source) {
+                MeasurementSource.MANUAL -> Icons.Filled.Edit
+                MeasurementSource.IMPORTED -> Icons.Filled.FileDownload
+                MeasurementSource.SCALE -> Icons.Filled.Bluetooth
+            },
+            contentDescription = stringResource(item.source.label()),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
         )
@@ -220,9 +226,15 @@ private fun HistoryScreenPreview() {
                 startLabel = "1 Nov",
                 endLabel = "4 Nov",
                 stats = HistoryStatsUi("78.9 kg", "80.0 kg", "79.6 kg", "−1.1 kg"),
-                items = listOf(HistoryItemUi(1, "4 Nov 2026, 07:30", "78.9 kg", "78.9 kg", false)),
+                items = listOf(HistoryItemUi(1, "4 Nov 2026, 07:30", "78.9 kg", "78.9 kg", MeasurementSource.SCALE)),
             ),
             onAction = {},
         )
     }
+}
+
+fun MeasurementSource.label(): Int = when (this) {
+    MeasurementSource.SCALE -> R.string.source_scale
+    MeasurementSource.MANUAL -> R.string.source_manual
+    MeasurementSource.IMPORTED -> R.string.source_imported
 }

@@ -1,6 +1,9 @@
 package com.omnitracker.renpho.feature.settings
 
 import android.Manifest
+import androidx.compose.material.icons.filled.FileDownload
+import com.omnitracker.renpho.feature.importdata.PendingImport
+import java.io.File
 import android.app.Activity
 import android.content.IntentSender
 import androidx.activity.result.IntentSenderRequest
@@ -95,6 +98,16 @@ fun SettingsRoot(
     ) { viewModel.onAction(SettingsAction.OnNotificationStatus(notificationsEnabled())) }
 
     val companionLink: CompanionLink = koinInject()
+    val pendingImport: PendingImport = koinInject()
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching {
+            val dir = File(context.filesDir, "imports").apply { mkdirs() }
+            val target = File(dir, "import-${System.currentTimeMillis()}.csv")
+            context.contentResolver.openInputStream(uri)!!.use { input -> target.outputStream().use { input.copyTo(it) } }
+            pendingImport.offer(target.absolutePath)
+        }
+    }
     val linkLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
@@ -147,7 +160,17 @@ fun SettingsRoot(
             }
         }
     }
-    SettingsScreen(state = state, appVersion = version, onAction = viewModel::onAction)
+    SettingsScreen(
+        state = state,
+        appVersion = version,
+        onAction = { action ->
+            if (action == SettingsAction.OnImportClick) {
+                importPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream"))
+            } else {
+                viewModel.onAction(action)
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -299,6 +322,13 @@ fun SettingsScreen(
 
             SectionTitle(stringResource(R.string.settings_data))
             Card(Modifier.fillMaxWidth()) {
+                SettingsRow(
+                    icon = Icons.Filled.FileDownload,
+                    title = stringResource(R.string.settings_import),
+                    subtitle = stringResource(R.string.settings_import_desc),
+                    onClick = { onAction(SettingsAction.OnImportClick) },
+                )
+                HorizontalDivider()
                 SettingsRow(
                     icon = Icons.Filled.IosShare,
                     title = stringResource(R.string.settings_export),

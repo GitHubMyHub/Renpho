@@ -40,7 +40,7 @@ data class HistoryItemUi(
     val date: String,
     val value: String,
     val weight: String,
-    val isManual: Boolean,
+    val source: MeasurementSource,
 )
 
 data class HistoryStatsUi(
@@ -157,7 +157,7 @@ class HistoryViewModel(
                     date = UnitFormatter.dateTime(m.timestamp),
                     value = metric.format(m, unit) ?: "—",
                     weight = UnitFormatter.weight(m.weightKg, unit),
-                    isManual = m.source == MeasurementSource.MANUAL,
+                    source = m.source,
                 )
             },
         )

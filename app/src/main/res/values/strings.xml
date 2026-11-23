@@ -119,6 +119,7 @@
     <string name="history_measurements">Measurements</string>
     <string name="source_scale">Scale</string>
     <string name="source_manual">Manual</string>
+    <string name="source_imported">Imported</string>
 
     <!-- Detail -->
     <string name="detail_title">Measurement</string>
@@ -160,6 +161,23 @@
     <string name="notification_connecting">Connecting to your scale</string>
     <string name="notification_saved_title">%1$s saved</string>
     <string name="notification_saved_text">Body fat %1$s · tap for details</string>
+
+    <string name="import_share_label">Import into Renpho</string>
+    <string name="import_title">Import measurements</string>
+    <string name="import_reading">Reading file…</string>
+    <string name="import_importing">Importing…</string>
+    <string name="import_summary">%1$d measurements from %2$s to %3$s.</string>
+    <string name="import_with_composition">%1$d of them include body composition. Values are kept exactly as in the original app.</string>
+    <string name="import_skipped">%1$d lines could not be read and will be skipped.</string>
+    <string name="import_existing">This app already has %1$d measurements. Replace deletes them; Add keeps them and skips duplicates.</string>
+    <string name="import_replace">Replace</string>
+    <string name="import_add">Add</string>
+    <string name="import_start">Import</string>
+    <string name="import_done">%1$d measurements imported.</string>
+    <string name="import_failed_format">This file is not a Renpho CSV export.</string>
+    <string name="import_failed_write">Import failed. Your existing data was not changed.</string>
+    <string name="settings_import">Import CSV</string>
+    <string name="settings_import_desc">From a Renpho export (Datenhistorie → Auswählen → Teilen)</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>

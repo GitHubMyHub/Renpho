@@ -84,6 +84,8 @@ sealed interface SettingsAction {
     data object OnLinkDialogDismiss : SettingsAction
     data class OnCompanionLinkResult(val success: Boolean) : SettingsAction
     data object OnExportClick : SettingsAction
+    /** Handled by the screen (file picker). */
+    data object OnImportClick : SettingsAction
     data object OnDeleteAllClick : SettingsAction
     data object OnDeleteAllConfirm : SettingsAction
     data object OnDeleteAllDismiss : SettingsAction
@@ -211,6 +213,7 @@ class SettingsViewModel(
                 if (action.success) backgroundSync.refresh()
             }
             SettingsAction.OnAllowNotificationsClick -> send(SettingsEvent.OpenNotificationSettings)
+            SettingsAction.OnImportClick -> Unit
             SettingsAction.OnExportClick -> viewModelScope.launch {
                 send(SettingsEvent.ShareCsv(toCsv(measurements.observeAll().first())))
             }

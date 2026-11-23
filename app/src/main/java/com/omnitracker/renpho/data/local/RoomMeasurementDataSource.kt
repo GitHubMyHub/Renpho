@@ -14,6 +14,9 @@ class RoomMeasurementDataSource(private val dao: MeasurementDao) : MeasurementDa
 
     override suspend fun insert(measurement: Measurement): Long = dao.insert(measurement.toEntity())
 
+    override suspend fun insertAll(measurements: List<Measurement>) =
+        dao.insertAll(measurements.map { it.toEntity() })
+
     override suspend fun delete(id: Long) = dao.delete(id)
 
     override suspend fun deleteAll() = dao.deleteAll()

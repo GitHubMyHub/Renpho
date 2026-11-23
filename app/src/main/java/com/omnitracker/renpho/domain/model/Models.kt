@@ -32,7 +32,12 @@ data class AppSettings(
     val backgroundMeasure: Boolean = false,
 )
 
-enum class MeasurementSource { SCALE, MANUAL }
+enum class MeasurementSource {
+    SCALE,
+    MANUAL,
+    /** Imported from another app (e.g. Renpho CSV) - values kept as-is, never recalculated. */
+    IMPORTED,
+}
 
 /**
  * Body composition derived from weight (+ bio-impedance when available).

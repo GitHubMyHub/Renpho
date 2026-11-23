@@ -94,7 +94,7 @@ fun MeasurementDetailScreen(
             Text(state.weight, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
             Text(
                 stringResource(R.string.detail_source) + ": " +
-                    stringResource(if (state.isManual) R.string.source_manual else R.string.source_scale) +
+                    stringResource(state.source.label()) +
                     (state.impedanceOhm?.let { " · " + stringResource(R.string.detail_impedance_value, it) } ?: ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

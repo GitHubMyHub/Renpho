@@ -13,6 +13,7 @@ interface MeasurementDataSource {
     fun observeAll(): Flow<List<Measurement>>
     fun observe(id: Long): Flow<Measurement?>
     suspend fun insert(measurement: Measurement): Long
+    suspend fun insertAll(measurements: List<Measurement>)
     suspend fun delete(id: Long)
     suspend fun deleteAll()
 }

@@ -48,6 +48,9 @@ interface MeasurementDao {
     @Insert
     suspend fun insert(entity: MeasurementEntity): Long
 
+    @Insert
+    suspend fun insertAll(entities: List<MeasurementEntity>)
+
     @Query("SELECT * FROM measurements")
     suspend fun getAll(): List<MeasurementEntity>
 

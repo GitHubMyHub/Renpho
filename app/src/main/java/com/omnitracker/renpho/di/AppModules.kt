@@ -8,7 +8,10 @@ import com.omnitracker.renpho.background.BackgroundMeasureSync
 import com.omnitracker.renpho.background.BackgroundMeasurer
 import com.omnitracker.renpho.background.BackgroundScanRegistrar
 import com.omnitracker.renpho.background.CompanionLink
+import com.omnitracker.renpho.data.importdata.MeasurementImporter
 import com.omnitracker.renpho.domain.MeasurementRecorder
+import com.omnitracker.renpho.feature.importdata.ImportViewModel
+import com.omnitracker.renpho.feature.importdata.PendingImport
 import com.omnitracker.renpho.feature.automeasure.AutoMeasureController
 import com.omnitracker.renpho.feature.automeasure.AutoMeasureViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +48,8 @@ val dataModule = module {
     singleOf(::BackgroundScanRegistrar)
     singleOf(::BackgroundMeasurer)
     singleOf(::CompanionLink)
+    single { PendingImport() }
+    single { MeasurementImporter(get(), get()) }
     singleOf(::BackgroundMeasureSync)
     single {
         Room.databaseBuilder(androidContext(), MeasurementDatabase::class.java, "measurements.db")
@@ -68,4 +73,5 @@ val presentationModule = module {
     viewModelOf(::AddEntryViewModel)
     viewModelOf(::SettingsViewModel)
     viewModelOf(::AutoMeasureViewModel)
+    viewModelOf(::ImportViewModel)
 }
