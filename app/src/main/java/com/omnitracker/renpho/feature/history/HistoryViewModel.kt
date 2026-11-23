@@ -57,8 +57,6 @@ data class HistoryState(
     val unitSuffix: String? = null,
     val points: List<ChartPoint> = emptyList(),
     val goal: Float? = null,
-    val startLabel: String = "",
-    val endLabel: String = "",
     val stats: HistoryStatsUi? = null,
     val items: List<HistoryItemUi> = emptyList(),
 )
@@ -121,14 +119,7 @@ class HistoryViewModel(
         val values = withValue.map { it.second }
         val suffix = metric.displayUnit(unit)
 
-        fun fmt(v: Float): String {
-            val text = if (metric == Metric.BMR || metric == Metric.METABOLIC_AGE || metric == Metric.VISCERAL_FAT) {
-                v.toInt().toString()
-            } else {
-                UnitFormatter.oneDecimal(v)
-            }
-            return if (suffix != null) "$text $suffix" else text
-        }
+        fun fmt(v: Float): String = formatValue(metric, suffix, v)
 
         val stats = if (values.isNotEmpty()) {
             val change = chronological.last().second - chronological.first().second
@@ -148,8 +139,6 @@ class HistoryViewModel(
             unitSuffix = suffix,
             points = chronological.map { (m, v) -> ChartPoint(m.timestamp.toEpochMilli(), v) },
             goal = if (metric == Metric.WEIGHT) profile?.goalWeightKg?.let { UnitFormatter.toDisplay(it, unit) } else null,
-            startLabel = chronological.firstOrNull()?.let { UnitFormatter.shortDate(it.first.timestamp) }.orEmpty(),
-            endLabel = chronological.lastOrNull()?.let { UnitFormatter.shortDate(it.first.timestamp) }.orEmpty(),
             stats = stats,
             items = inRange.map { m ->
                 HistoryItemUi(
@@ -165,5 +154,18 @@ class HistoryViewModel(
 
     companion object {
         fun formatAxis(value: Float): String = String.format(Locale.getDefault(), "%.1f", value)
+
+        fun formatValue(metric: Metric, suffix: String?, v: Float): String {
+            val text = if (metric == Metric.BMR || metric == Metric.METABOLIC_AGE || metric == Metric.VISCERAL_FAT) {
+                v.toInt().toString()
+            } else {
+                UnitFormatter.oneDecimal(v)
+            }
+            return if (suffix != null) "$text $suffix" else text
+        }
+
+        fun formatShortDate(epochMillis: Long): String = UnitFormatter.shortDate(Instant.ofEpochMilli(epochMillis))
+
+        fun formatDateTime(epochMillis: Long): String = UnitFormatter.dateTime(Instant.ofEpochMilli(epochMillis))
     }
 }

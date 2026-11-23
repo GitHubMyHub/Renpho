@@ -117,6 +117,7 @@
     <string name="history_avg">Average</string>
     <string name="history_change">Change</string>
     <string name="history_measurements">Measurements</string>
+    <string name="history_chart_hint">Pinch to zoom · tap or drag to inspect · double-tap to reset</string>
     <string name="source_scale">Scale</string>
     <string name="source_manual">Manual</string>
     <string name="source_imported">Imported</string>

@@ -137,10 +137,17 @@ fun HistoryScreen(
                             TrendChart(
                                 points = state.points,
                                 goal = state.goal,
-                                startLabel = state.startLabel,
-                                endLabel = state.endLabel,
                                 formatValue = HistoryViewModel::formatAxis,
+                                formatAxisDate = HistoryViewModel::formatShortDate,
+                                formatSelectedValue = { HistoryViewModel.formatValue(state.metric, state.unitSuffix, it) },
+                                formatSelectedDate = HistoryViewModel::formatDateTime,
                                 contentDescription = title,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(R.string.history_chart_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -223,8 +230,6 @@ private fun HistoryScreenPreview() {
                 unitSuffix = "kg",
                 points = listOf(80f, 79.5f, 79.8f, 78.9f).mapIndexed { i, v -> ChartPoint(i * 86_400_000L, v) },
                 goal = 76f,
-                startLabel = "1 Nov",
-                endLabel = "4 Nov",
                 stats = HistoryStatsUi("78.9 kg", "80.0 kg", "79.6 kg", "−1.1 kg"),
                 items = listOf(HistoryItemUi(1, "4 Nov 2026, 07:30", "78.9 kg", "78.9 kg", MeasurementSource.SCALE)),
             ),
