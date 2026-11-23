@@ -1,0 +1,150 @@
+# ⚖️ Body-composition calibration
+
+> **Status:** open — body fat (and everything derived from it) still differs from the original Renpho app.
+> Use this page at the next weigh-in to collect the data needed to close the gap.
+
+---
+
+## 1. What the problem is
+
+The original Renpho app calculates body composition in a **closed native library**
+(`libyolanda_calc.so`) that cannot be ported. This app therefore uses published equations
+(`app/src/main/java/com/omnitracker/renpho/domain/BodyCompositionCalculator.kt`) and
+**calibrates** them against the numbers Renpho shows.
+
+So far the calibration is based on **one weigh-in with an estimated impedance**, which is why the
+values still drift apart:
+
+| Weigh-in (22 Nov 2026) | This app (14:06, **507 Ω**) | Renpho (14:08, impedance unknown) |
+|---|---|---|
+| Weight | 61.05 kg | 61.05 kg |
+| Body fat | **19.4 %** | **18.5 %** |
+| Fat-free mass | 49.2 kg | 49.8 kg |
+| Water | 58.2 % | 58.9 % |
+| Skeletal muscle | 51.8 % | 52.7 % |
+| Metabolic age | **49** | **32** |
+
+Two separate step-ons were compared — impedance changes by ±10 Ω between step-ons, and in this
+app's formula **11 Ω ≈ 1 % body fat**. That alone can explain the body-fat gap, but we cannot prove
+it without knowing Renpho's impedance for the *same* step-on.
+
+---
+
+## 2. What we already know (from 612 Renpho weigh-ins)
+
+The imported Renpho history (`Renpho-Max-…-data.csv`, 8 Apr 2024 – 23 Nov 2026) shows that
+**almost every Renpho metric is a fixed function of fat-free mass (FFM)**:
+
+| Renpho metric | Relationship | Fit quality (612 rows) | In this app |
+|---|---|---|---|
+| Fat-free mass | weight × (1 − body fat) | ± 0.03 kg | ✅ same |
+| Body water | **0.722 × FFM** | ± 0.0004 | ✅ 0.7214 |
+| Bone mass | **0.0501 × FFM** | ± 0.0000 | ✅ 0.050 |
+| Muscle mass | FFM − bone | ± 0.05 kg | ✅ same |
+| Protein | (FFM − water − bone) / weight | ± 0.07 pp | ✅ same |
+| BMR | 370 + 21.6 × FFM (Katch–McArdle) | ± 0.8 kcal | ✅ same |
+| **Skeletal muscle** | **0.6456 × FFM** (corr = 1.000) | ± 0.0004 | ❌ uses Janssen (impedance) × 1.0855 |
+| **Subcutaneous fat** | **0.999 + 0.8548 × body fat %** | ± 0.2 pp | ❌ age-based visceral share |
+| **Visceral fat** | staircase of **fat mass**, ~1.83 kg per step | exact bins below | ❌ age-based share / 0.25 kg |
+| **Metabolic age** | rises with weight/BMI (29 … 39) | unknown formula | ❌ BMR vs Mifflin — far off |
+
+Visceral-fat bins observed (male, 35–37 y):
+
+| Rating | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|
+| Fat mass (kg) | 4.85 | 6.57–8.41 | 8.42–10.23 | 10.26–12.06 | 12.30–14.14 | 14.15–16.04 | 16.08–17.93 | 17.94–19.75 | 19.78–20.24 |
+
+### ➜ Conclusion
+
+There is really **only one unknown: how Renpho turns impedance into body fat / FFM.**
+Once FFM matches, water, bone, muscle, protein, BMR and (after the fixes below) skeletal muscle,
+subcutaneous and visceral fat will match automatically. Metabolic age needs its own model.
+
+---
+
+## 3. Fixes that can be applied right away (no new data needed)
+
+- [ ] Skeletal muscle → `0.6456 × FFM` (drop Janssen + factor)
+- [ ] Subcutaneous fat → `0.999 + 0.8548 × bodyFat%`
+- [ ] Visceral fat → bins of fat mass from the table above
+- [ ] Metabolic age → fit a model on the 612 rows (weight / BMI / body fat / age)
+- [ ] Bump `CALC_VERSION` so stored *scale* measurements are recalculated
+      (imported Renpho measurements are never recalculated)
+
+---
+
+## 4. What to do at the next weigh-in 📋
+
+Goal: get **Renpho's result and the raw impedance for the *same* step-on.**
+
+1. Open **this app**, tap **Step on scale**, wait for *"Connected — step on the scale"*.
+2. Open the **Renpho app** and let it connect as well (Android allows both at once).
+3. Step on **barefoot, once**, and stand still until both apps show a result.
+4. Write down Renpho's values (or screenshot the result screen).
+5. Read the impedance this app received — phone connected via USB:
+
+   ```bash
+   adb logcat -d -s BleScale | grep "notify" | tail -3
+   ```
+
+   The stable packet looks like:
+
+   ```
+   10 0B FF 17 D9 01 01 F3 01 F6 F6
+            └─┬─┘ │  └─┬─┘ └─┬─┘
+         weight   │   R1     R2      weight = 0x17D9 / 100 = 61.05 kg
+               stable    R1 = 0x01F3 = 499 Ω (used),  R2 = 0x01F6 = 502 Ω
+   ```
+
+6. Add a row to the table in §5.
+
+**If Renpho cannot connect while this app is connected:** step on twice within a minute — first
+with this app, then with Renpho — and note both times. Less exact, but still useful.
+
+**Try to vary conditions** over several days — morning/evening, before/after drinking — so the
+data covers different impedance and weight values. **4–6 paired weigh-ins** are enough to fit
+`FFM = a + b·H²/R + c·W` instead of a single scale factor.
+
+---
+
+## 5. Reference weigh-ins
+
+Profile: male, born 1989-06-16, 170 cm.
+
+| # | Date & time | Weight (kg) | R1 (Ω) | R2 (Ω) | Renpho body fat | Renpho FFM | Renpho skeletal | Renpho visceral | Renpho metabolic age | This app body fat | Same step-on? |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2026-11-22 13:46 | 61.10 | ~496 (est.) | – | 18.5 % | 49.8 | 52.7 % | 4 | 32 | 18.4 % | ❌ |
+| 2 | 2026-11-22 14:06 / 14:08 | 61.05 | 507 | – | 18.5 % | 49.8 | 52.7 % | 4 | – | 19.4 % | ❌ (2 min apart) |
+| 3 | | | | | | | | | | | |
+| 4 | | | | | | | | | | | |
+| 5 | | | | | | | | | | | |
+| 6 | | | | | | | | | | | |
+
+---
+
+## 6. Current model (for reference)
+
+`BodyCompositionCalculator` (`CALC_VERSION = 2`):
+
+| Step | Formula | Constant |
+|---|---|---|
+| FFM | Sun et al. 2003 × `FFM_CALIBRATION` | 0.9396 |
+| Water | FFM × `HYDRATION_FRACTION` | 0.7214 |
+| Bone | FFM × `BONE_FRACTION` | 0.05 |
+| Skeletal muscle | Janssen 2000 × `SKELETAL_MUSCLE_CALIBRATION` | 1.0855 |
+| Visceral share | literature age curve × 0.71, rating = kg / 0.25 | |
+| BMR | 370 + 21.6 × FFM | |
+| Metabolic age | (Mifflin without age − BMR) / 5 | |
+
+Sun 2003 (male): `FFM = −10.68 + 0.65·H²/R + 0.26·W + 0.02·R` (H in cm, R in Ω, W in kg).
+
+---
+
+## 7. How a new calibration is applied
+
+1. Fit the constants with the paired data from §5.
+2. Update `BodyCompositionCalculator` and add/adjust tests in `BodyCompositionCalculatorTest`
+   (one test per reference weigh-in, expecting Renpho's values).
+3. Increase `CALC_VERSION` → on the next app start `MeasurementRecalculator` recalculates all
+   **scale** measurements from their stored weight + impedance. Imported and manual entries stay unchanged.
+4. Re-check against the Renpho app on the next weigh-in.

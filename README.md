@@ -250,7 +250,7 @@ Then:
 
 ## 🗺️ Roadmap
 
-- [ ] Calibrate body fat sensitivity with paired weigh-ins (same step-on in both apps)
+- [ ] Calibrate body fat against the vendor app — see **[docs/calibration](docs/calibration/README.md)**
 - [ ] Metabolic age model matching the vendor app
 - [ ] Multiple users / family profiles
 - [ ] Health Connect sync
