@@ -10,7 +10,8 @@ import java.time.Instant
 /**
  * Re-derives the body composition of all stored measurements from their raw
  * data (weight + impedance) whenever [BodyCompositionCalculator.CALC_VERSION]
- * changes, so history stays consistent with the current formulas.
+ * changes, so history stays consistent with the current formulas. Stored values always use the
+ * Renpho model; other models are only applied for display (see [MeasurementFactory.withModel]).
  */
 class MeasurementRecalculator(
     private val dao: MeasurementDao,

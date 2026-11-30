@@ -1,6 +1,7 @@
 package com.omnitracker.renpho.domain
 
 import com.omnitracker.renpho.domain.model.AppSettings
+import com.omnitracker.renpho.domain.model.CalculationModel
 import com.omnitracker.renpho.domain.model.HeightUnit
 import com.omnitracker.renpho.domain.model.Measurement
 import com.omnitracker.renpho.domain.model.PairedScale
@@ -30,6 +31,8 @@ interface UserPreferences {
     suspend fun setPairedScale(scale: PairedScale?)
     suspend fun setAutoMeasureInApp(enabled: Boolean)
     suspend fun setBackgroundMeasure(enabled: Boolean)
+    /** Model used to *display* body composition; stored values always use the Renpho model. */
+    suspend fun setCalculationModel(model: CalculationModel)
 
     /** Formula version stored measurements were last calculated with. */
     suspend fun getCalcVersion(): Int

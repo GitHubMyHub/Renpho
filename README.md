@@ -184,15 +184,15 @@ The original Renpho app computes metrics in a closed native library. This app us
 
 | Metric | Method |
 |---|---|
-| Fat-free mass | Sun et al. 2003 (*Am J Clin Nutr*) × foot-to-foot calibration |
+| Fat-free mass | Renpho model (weight + age, reverse-engineered from 617 weigh-ins) for men ~170 cm; otherwise Sun et al. 2003 (*Am J Clin Nutr*) × foot-to-foot calibration |
 | Body fat | weight − fat-free mass |
 | Body water · Bone | fixed fractions of fat-free mass |
 | Muscle mass | fat-free mass − bone |
-| Skeletal muscle | Janssen et al. 2000 (*J Appl Physiol*) × calibration |
+| Skeletal muscle | men 0.6456 × fat-free mass (Renpho); women Janssen et al. 2000 (*J Appl Physiol*) × calibration |
 | Protein | (fat-free mass − water − bone) / weight |
 | BMR | Katch–McArdle |
-| Visceral / subcutaneous fat | fat mass split by age- and sex-dependent visceral share |
-| Metabolic age | age where population BMR (Mifflin–St Jeor) equals yours *(not yet calibrated)* |
+| Visceral / subcutaneous fat | men: Renpho fat-mass thresholds / linear in body fat; women: age-dependent visceral share |
+| Metabolic age | men ~170 cm: Renpho fit (±1 y); otherwise age where Mifflin–St Jeor BMR equals yours |
 
 > [!NOTE]
 > Values are **estimates** for tracking trends — not a medical diagnosis. Body composition needs a **barefoot** measurement; with socks or manual entries only weight and BMI are recorded.

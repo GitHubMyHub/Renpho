@@ -7,7 +7,9 @@ import com.omnitracker.renpho.core.presentation.Tone
 import com.omnitracker.renpho.core.presentation.UnitFormatter
 import com.omnitracker.renpho.core.presentation.toMetricValues
 import com.omnitracker.renpho.domain.MeasurementDataSource
+import com.omnitracker.renpho.domain.MeasurementFactory
 import com.omnitracker.renpho.domain.UserPreferences
+import com.omnitracker.renpho.domain.model.CalculationModel
 import com.omnitracker.renpho.domain.model.Measurement
 import com.omnitracker.renpho.domain.model.UserProfile
 import com.omnitracker.renpho.domain.model.WeightUnit
@@ -42,6 +44,7 @@ data class DashboardState(
     val latest: LatestMeasurementUi? = null,
     val goal: GoalUi? = null,
     val metrics: List<Pair<Metric, MetricValueUi>> = emptyList(),
+    val calculationModel: CalculationModel = CalculationModel.RENPHO,
 )
 
 sealed interface DashboardAction {
@@ -49,6 +52,7 @@ sealed interface DashboardAction {
     data object OnAddManualClick : DashboardAction
     data class OnMetricClick(val metric: Metric) : DashboardAction
     data object OnLatestClick : DashboardAction
+    data class OnCalculationModelChange(val model: CalculationModel) : DashboardAction
 }
 
 sealed interface DashboardEvent {
@@ -60,7 +64,7 @@ sealed interface DashboardEvent {
 
 class DashboardViewModel(
     measurements: MeasurementDataSource,
-    preferences: UserPreferences,
+    private val preferences: UserPreferences,
 ) : ViewModel() {
 
     private val _events = Channel<DashboardEvent>()
@@ -71,7 +75,7 @@ class DashboardViewModel(
         preferences.profile,
         preferences.settings,
     ) { list, profile, settings ->
-        buildState(list, profile, settings.weightUnit)
+        buildState(list, profile, settings.weightUnit, settings.calculationModel)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardState())
 
     fun onAction(action: DashboardAction) {
@@ -82,12 +86,21 @@ class DashboardViewModel(
                 is DashboardAction.OnMetricClick -> _events.send(DashboardEvent.NavigateToMetric(action.metric))
                 DashboardAction.OnLatestClick ->
                     state.value.latest?.let { _events.send(DashboardEvent.NavigateToMeasurement(it.id)) }
+                // Display only - stored measurements keep their Renpho values
+                is DashboardAction.OnCalculationModelChange -> preferences.setCalculationModel(action.model)
             }
         }
     }
 
-    private fun buildState(list: List<Measurement>, profile: UserProfile?, unit: WeightUnit): DashboardState {
-        val latest = list.firstOrNull()
+    private fun buildState(
+        list: List<Measurement>,
+        profile: UserProfile?,
+        unit: WeightUnit,
+        model: CalculationModel,
+    ): DashboardState {
+        val latest = list.firstOrNull()?.let { m ->
+            if (profile != null) MeasurementFactory.withModel(m, profile, model) else m
+        }
         val previous = list.getOrNull(1)
         val goalKg = profile?.goalWeightKg
 
@@ -132,6 +145,7 @@ class DashboardViewModel(
             latest = latestUi,
             goal = goalUi,
             metrics = metrics,
+            calculationModel = model,
         )
     }
 }

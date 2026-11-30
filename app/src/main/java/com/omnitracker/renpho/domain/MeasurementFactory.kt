@@ -1,5 +1,6 @@
 package com.omnitracker.renpho.domain
 
+import com.omnitracker.renpho.domain.model.CalculationModel
 import com.omnitracker.renpho.domain.model.Measurement
 import com.omnitracker.renpho.domain.model.MeasurementSource
 import com.omnitracker.renpho.domain.model.UserProfile
@@ -17,6 +18,7 @@ object MeasurementFactory {
         source: MeasurementSource,
         timestamp: Instant = Instant.now(),
         deviceBodyFatPercent: Float? = null,
+        model: CalculationModel = CalculationModel.RENPHO,
         zone: ZoneId = ZoneId.systemDefault(),
     ): Measurement {
         val age = ageAt(profile, timestamp, zone)
@@ -27,6 +29,7 @@ object MeasurementFactory {
             sex = profile.sex,
             impedanceOhm = impedanceOhm,
             deviceBodyFatPercent = deviceBodyFatPercent,
+            model = model,
         )
         return Measurement(
             timestamp = timestamp,
@@ -35,6 +38,29 @@ object MeasurementFactory {
             source = source,
             composition = composition,
         )
+    }
+
+    /**
+     * The same stored measurement with its body composition recalculated by [model], for display
+     * only. Imported, manual and impedance-less entries are returned unchanged.
+     */
+    fun withModel(
+        measurement: Measurement,
+        profile: UserProfile,
+        model: CalculationModel,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Measurement {
+        if (model == CalculationModel.RENPHO) return measurement
+        if (measurement.source != MeasurementSource.SCALE || measurement.impedanceOhm == null) return measurement
+        return create(
+            profile = profile,
+            weightKg = measurement.weightKg,
+            impedanceOhm = measurement.impedanceOhm,
+            source = measurement.source,
+            timestamp = measurement.timestamp,
+            model = model,
+            zone = zone,
+        ).copy(id = measurement.id)
     }
 
     fun ageAt(profile: UserProfile, timestamp: Instant, zone: ZoneId = ZoneId.systemDefault()): Int =

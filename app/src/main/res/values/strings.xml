@@ -72,6 +72,10 @@
     <string name="dashboard_goal_reached">Goal reached!</string>
     <string name="dashboard_no_impedance">Body composition needs a barefoot measurement on the scale\'s electrodes.</string>
     <string name="dashboard_body_composition">Body composition</string>
+    <string name="calc_model_renpho">Renpho</string>
+    <string name="calc_model_impedance">Body impedance</string>
+    <string name="calc_model_renpho_description">Same values as the Renpho app.</string>
+    <string name="calc_model_impedance_description">Calculated from the measured impedance (Sun 2003, Janssen 2000).</string>
 
     <!-- Measure -->
     <string name="measure_title">Weigh in</string>

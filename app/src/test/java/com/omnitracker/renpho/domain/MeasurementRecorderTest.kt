@@ -1,6 +1,7 @@
 package com.omnitracker.renpho.domain
 
 import com.omnitracker.renpho.domain.model.AppSettings
+import com.omnitracker.renpho.domain.model.CalculationModel
 import com.omnitracker.renpho.domain.model.HeightUnit
 import com.omnitracker.renpho.domain.model.Measurement
 import com.omnitracker.renpho.domain.model.PairedScale
@@ -46,6 +47,9 @@ class MeasurementRecorderTest {
         override suspend fun setBackgroundMeasure(enabled: Boolean) = Unit
         override suspend fun getCalcVersion() = 1
         override suspend fun setCalcVersion(version: Int) = Unit
+        override suspend fun setCalculationModel(model: CalculationModel) {
+            settings.value = settings.value.copy(calculationModel = model)
+        }
     }
 
     private val profile = UserProfile("Test", Sex.MALE, LocalDate.of(1989, 6, 16), 170f, null)

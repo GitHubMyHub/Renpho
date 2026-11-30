@@ -1,5 +1,6 @@
 package com.omnitracker.renpho.domain
 
+import com.omnitracker.renpho.domain.model.CalculationModel
 import com.omnitracker.renpho.domain.model.Sex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,11 +47,56 @@ class BodyCompositionCalculatorTest {
     }
 
     @Test
-    fun `skeletal muscle is Janssen scaled by the Renpho calibration`() {
-        val c = BodyCompositionCalculator.calculate(80f, 180f, 35, Sex.MALE, impedanceOhm = 500)
-        // Janssen: 0.401 * 64.8 + 3.825 - 0.071 * 35 + 5.102 = 32.427 kg
-        val expected = 32.427 * BodyCompositionCalculator.SKELETAL_MUSCLE_CALIBRATION / 80.0 * 100.0
+    fun `female skeletal muscle is Janssen scaled by the Renpho calibration`() {
+        val c = BodyCompositionCalculator.calculate(60f, 165f, 35, Sex.FEMALE, impedanceOhm = 600)
+        // Janssen: 0.401 * 45.375 - 0.071 * 35 + 5.102 = 20.823 kg
+        val expected = 20.823 * BodyCompositionCalculator.SKELETAL_MUSCLE_CALIBRATION / 60.0 * 100.0
         assertEquals(expected.toFloat(), c.skeletalMusclePercent!!, 0.05f)
+    }
+
+    @Test
+    fun `male skeletal muscle is a fixed share of fat-free mass`() {
+        val c = BodyCompositionCalculator.calculate(80f, 180f, 35, Sex.MALE, impedanceOhm = 500)
+        assertEquals(c.fatFreeMassKg!! * 0.6456f / 80f * 100f, c.skeletalMusclePercent!!, 0.01f)
+    }
+
+    /** Same step-on recorded by this app (weight, impedance) and the Renpho app (24-30 Nov 2026). */
+    private data class Paired(
+        val weight: Float, val ohm: Int, val bodyFat: Float, val ffm: Float, val skeletal: Float,
+        val subcutaneous: Float, val visceral: Int, val water: Float, val bmr: Int, val metabolicAge: Int,
+    )
+
+    private val pairedStepOns = listOf(
+        Paired(58.55f, 501, 16.7f, 48.8f, 53.8f, 15.3f, 3, 60.2f, 1423, 33), // 24 Nov
+        Paired(58.30f, 495, 16.5f, 48.7f, 54.0f, 15.1f, 3, 60.3f, 1421, 33), // 25 Nov
+        Paired(58.35f, 502, 16.5f, 48.7f, 53.9f, 15.1f, 3, 60.3f, 1422, 33), // 26 Nov
+        Paired(58.10f, 496, 16.3f, 48.6f, 54.0f, 15.0f, 3, 60.4f, 1420, 33), // 27 Nov
+        Paired(58.40f, 501, 16.5f, 48.7f, 53.9f, 15.1f, 3, 60.2f, 1423, 33), // 28 Nov
+        Paired(58.50f, 506, 16.6f, 48.8f, 53.9f, 15.2f, 3, 60.2f, 1423, 33), // 29 Nov
+        Paired(58.75f, 502, 16.8f, 48.9f, 53.8f, 15.4f, 3, 60.1f, 1425, 33), // 30 Nov
+    )
+
+    @Test
+    fun `reproduces Renpho for the paired step-ons`() {
+        for (p in pairedStepOns) {
+            val c = BodyCompositionCalculator.calculate(p.weight, 170f, 37, Sex.MALE, impedanceOhm = p.ohm)
+            val at = "${p.weight} kg / ${p.ohm} Ω"
+            assertEquals(at, p.bodyFat, c.bodyFatPercent!!, 0.15f)
+            assertEquals(at, p.ffm, c.fatFreeMassKg!!, 0.1f)
+            assertEquals(at, p.skeletal, c.skeletalMusclePercent!!, 0.15f)
+            assertEquals(at, p.subcutaneous, c.subcutaneousFatPercent!!, 0.15f)
+            assertEquals(at, p.water, c.waterPercent!!, 0.15f)
+            assertEquals(at, p.visceral, c.visceralFatRating)
+            assertEquals(at, p.bmr.toFloat(), c.bmrKcal!!.toFloat(), 3f)
+            assertEquals(at, p.metabolicAge.toFloat(), c.metabolicAge!!.toFloat(), 1f)
+        }
+    }
+
+    @Test
+    fun `renpho model ignores impedance like the Renpho app`() {
+        val low = BodyCompositionCalculator.calculate(58.5f, 170f, 37, Sex.MALE, 450)
+        val high = BodyCompositionCalculator.calculate(58.5f, 170f, 37, Sex.MALE, 550)
+        assertEquals(low.bodyFatPercent!!, high.bodyFatPercent!!, 0.0001f)
     }
 
     @Test
@@ -61,13 +107,32 @@ class BodyCompositionCalculatorTest {
         assertEquals(18.5f, c.bodyFatPercent!!, 0.1f)
         assertEquals(49.8f, c.fatFreeMassKg!!, 0.1f)
         assertEquals(58.8f, c.waterPercent!!, 0.1f)
-        assertEquals(52.7f, c.skeletalMusclePercent!!, 0.1f)
+        assertEquals(52.7f, c.skeletalMusclePercent!!, 0.15f)
         assertEquals(47.3f, c.muscleMassKg!!, 0.1f)
         assertEquals(2.49f, c.boneMassKg!!, 0.01f)
         assertEquals(18.6f, c.proteinPercent!!, 0.1f)
         assertEquals(1445, c.bmrKcal)
         assertEquals(16.9f, c.subcutaneousFatPercent!!, 0.1f)
         assertEquals(4, c.visceralFatRating)
+    }
+
+    @Test
+    fun `impedance model reacts to impedance for the reference profile`() {
+        val low = BodyCompositionCalculator.calculate(58.5f, 170f, 37, Sex.MALE, 450, model = CalculationModel.IMPEDANCE)
+        val high = BodyCompositionCalculator.calculate(58.5f, 170f, 37, Sex.MALE, 550, model = CalculationModel.IMPEDANCE)
+        assertTrue(high.bodyFatPercent!! > low.bodyFatPercent!! + 2f)
+    }
+
+    @Test
+    fun `impedance model uses the literature formulas for men`() {
+        val c = BodyCompositionCalculator.calculate(80f, 180f, 35, Sex.MALE, 500, model = CalculationModel.IMPEDANCE)
+        // Janssen: 0.401 * 64.8 + 3.825 - 0.071 * 35 + 5.102 = 32.427 kg
+        val expected = 32.427 * BodyCompositionCalculator.SKELETAL_MUSCLE_CALIBRATION / 80.0 * 100.0
+        assertEquals(expected.toFloat(), c.skeletalMusclePercent!!, 0.05f)
+        val literature = BodyCompositionCalculator.fatDistribution(
+            80f, c.bodyFatPercent!!, 35, Sex.MALE, CalculationModel.IMPEDANCE,
+        )
+        assertEquals(literature.subcutaneousPercent, c.subcutaneousFatPercent!!, 0.001f)
     }
 
     @Test

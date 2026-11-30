@@ -30,6 +30,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -49,6 +52,7 @@ import com.omnitracker.renpho.core.presentation.Metric
 import com.omnitracker.renpho.core.presentation.MetricStatus
 import com.omnitracker.renpho.core.presentation.ObserveAsEvents
 import com.omnitracker.renpho.core.presentation.Tone
+import com.omnitracker.renpho.domain.model.CalculationModel
 import com.omnitracker.renpho.ui.components.MetricTile
 import com.omnitracker.renpho.ui.components.MetricValueUi
 import com.omnitracker.renpho.ui.theme.RenphoTheme
@@ -116,6 +120,12 @@ fun DashboardScreen(
                         stringResource(R.string.dashboard_body_composition),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "model") {
+                    CalculationModelSwitch(
+                        selected = state.calculationModel,
+                        onSelect = { onAction(DashboardAction.OnCalculationModelChange(it)) },
                     )
                 }
                 if (!state.latest.hasComposition) {
@@ -217,6 +227,40 @@ private fun ActionButtons(onAction: (DashboardAction) -> Unit) {
             Text(stringResource(R.string.action_add_manual))
         }
     }
+}
+
+@Composable
+private fun CalculationModelSwitch(selected: CalculationModel, onSelect: (CalculationModel) -> Unit) {
+    val models = CalculationModel.entries
+    Column {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            models.forEachIndexed { index, model ->
+                SegmentedButton(
+                    selected = model == selected,
+                    onClick = { onSelect(model) },
+                    shape = SegmentedButtonDefaults.itemShape(index, models.size),
+                ) {
+                    Text(stringResource(model.labelRes()))
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(selected.descriptionRes()),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun CalculationModel.labelRes() = when (this) {
+    CalculationModel.RENPHO -> R.string.calc_model_renpho
+    CalculationModel.IMPEDANCE -> R.string.calc_model_impedance
+}
+
+private fun CalculationModel.descriptionRes() = when (this) {
+    CalculationModel.RENPHO -> R.string.calc_model_renpho_description
+    CalculationModel.IMPEDANCE -> R.string.calc_model_impedance_description
 }
 
 @Composable

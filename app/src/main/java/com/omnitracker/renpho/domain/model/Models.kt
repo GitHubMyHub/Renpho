@@ -9,6 +9,14 @@ enum class WeightUnit { KG, LB, ST }
 
 enum class HeightUnit { CM, FT_IN }
 
+/** How body composition is shown. Stored measurements always hold the [RENPHO] values. */
+enum class CalculationModel {
+    /** Reproduces the Renpho app (weight + age model, see docs/calibration). Default. */
+    RENPHO,
+    /** Published bio-impedance equations (Sun 2003, Janssen 2000) - reacts to impedance. */
+    IMPEDANCE,
+}
+
 data class UserProfile(
     val name: String,
     val sex: Sex,
@@ -30,6 +38,7 @@ data class AppSettings(
     val autoMeasureInApp: Boolean = true,
     /** Measure even when the app is closed (Android 12+). */
     val backgroundMeasure: Boolean = false,
+    val calculationModel: CalculationModel = CalculationModel.RENPHO,
 )
 
 enum class MeasurementSource {

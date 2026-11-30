@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.omnitracker.renpho.domain.UserPreferences
 import com.omnitracker.renpho.domain.model.AppSettings
+import com.omnitracker.renpho.domain.model.CalculationModel
 import com.omnitracker.renpho.domain.model.HeightUnit
 import com.omnitracker.renpho.domain.model.PairedScale
 import com.omnitracker.renpho.domain.model.Sex
@@ -43,6 +44,7 @@ class DataStoreUserPreferences(private val dataStore: DataStore<Preferences>) : 
             pairedScale = address?.let { PairedScale(it, prefs[SCALE_NAME] ?: it) },
             autoMeasureInApp = prefs[AUTO_MEASURE_IN_APP] ?: true,
             backgroundMeasure = prefs[BACKGROUND_MEASURE] ?: false,
+            calculationModel = prefs[CALC_MODEL].toEnum(CalculationModel.RENPHO),
         )
     }.distinctUntilChanged()
 
@@ -91,6 +93,10 @@ class DataStoreUserPreferences(private val dataStore: DataStore<Preferences>) : 
         dataStore.edit { it[BACKGROUND_MEASURE] = enabled }
     }
 
+    override suspend fun setCalculationModel(model: CalculationModel) {
+        dataStore.edit { it[CALC_MODEL] = model.name }
+    }
+
     override suspend fun getCalcVersion(): Int = dataStore.data.first()[CALC_VERSION] ?: 1
 
     override suspend fun setCalcVersion(version: Int) {
@@ -113,5 +119,6 @@ class DataStoreUserPreferences(private val dataStore: DataStore<Preferences>) : 
         val CALC_VERSION = intPreferencesKey("calc_version")
         val AUTO_MEASURE_IN_APP = booleanPreferencesKey("auto_measure_in_app")
         val BACKGROUND_MEASURE = booleanPreferencesKey("background_measure")
+        val CALC_MODEL = stringPreferencesKey("calc_model")
     }
 }

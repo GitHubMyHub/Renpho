@@ -1,7 +1,8 @@
 # ⚖️ Body-composition calibration
 
-> **Status:** open — body fat (and everything derived from it) still differs from the original Renpho app.
-> Use this page at the next weigh-in to collect the data needed to close the gap.
+> **Status:** ✅ calibrated (30 Nov 2026, `CALC_VERSION = 3`) for the reference profile (male, ~170 cm).
+> 7 step-ons recorded by **both apps at the same time** showed that Renpho's body fat does **not**
+> depend on impedance — see §2a. Women and other heights still use the impedance formula.
 
 ---
 
@@ -54,7 +55,37 @@ Visceral-fat bins observed (male, 35–37 y):
 |---|---|---|---|---|---|---|---|---|---|
 | Fat mass (kg) | 4.85 | 6.57–8.41 | 8.42–10.23 | 10.26–12.06 | 12.30–14.14 | 14.15–16.04 | 16.08–17.93 | 17.94–19.75 | 19.78–20.24 |
 
-### ➜ Conclusion
+### 2a. Paired step-ons (24 – 30 Nov 2026): Renpho ignores impedance
+
+Both apps received the **same** step-on (identical timestamps). Impedance varied 495 – 506 Ω, but
+Renpho's body fat followed only the weight:
+
+| Date | Weight | Impedance | Renpho BF | Old model BF | New model BF |
+|---|---|---|---|---|---|
+| 24 Nov 08:35 | 58.55 | 501 Ω | 16.7 % | 16.5 % | 16.7 % |
+| 25 Nov 08:38 | 58.30 | 495 Ω | 16.5 % | 15.7 % | 16.5 % |
+| 26 Nov 07:18 | 58.35 | 502 Ω | 16.5 % | 16.3 % | 16.5 % |
+| 27 Nov 08:35 | 58.10 | 496 Ω | 16.3 % | 15.6 % | 16.3 % |
+| 28 Nov 09:31 | 58.40 | 501 Ω | 16.5 % | 16.3 % | 16.5 % |
+| 29 Nov 10:36 | 58.50 | 506 Ω | 16.6 % | 16.8 % | 16.6 % |
+| 30 Nov 08:40 | 58.75 | 502 / 500 Ω | 16.8 % | 16.7 / 16.6 % | 16.8 % |
+
+Over the whole history (617 rows, 50 – 76 kg, age 34 – 37) Renpho's fat-free mass is
+
+```
+FFM = 28.17144 + 0.38807 · weight − 0.05674 · age      (male, 170 cm)
+```
+
+which reproduces **every** body-fat value within ±0.2 pp (83 % exact after rounding to 0.1).
+Metabolic age: `−127.44 + 3.1461·W − 4.6189·BF + 1.4511·age`, ±1 year for 97 % of rows
+(Renpho's own value jumps around by a year). Visceral rating: fat-mass thresholds
+6.565 / 8.415 / 10.245 / 12.18 / 14.145 / 16.06 / 17.935 / 19.765 kg for ratings 2 … 9
+(100 % exact with Renpho's body fat), +1 per 1.85 kg above.
+
+The formula has **no height or sex term** — it was fitted on one user — so it is used only for
+men between 165 and 175 cm. Everyone else keeps Sun 2003 × 0.9396.
+
+### ➜ Conclusion (before the paired step-ons)
 
 There is really **only one unknown: how Renpho turns impedance into body fat / FFM.**
 Once FFM matches, water, bone, muscle, protein, BMR and (after the fixes below) skeletal muscle,
@@ -64,11 +95,12 @@ subcutaneous and visceral fat will match automatically. Metabolic age needs its 
 
 ## 3. Fixes that can be applied right away (no new data needed)
 
-- [ ] Skeletal muscle → `0.6456 × FFM` (drop Janssen + factor)
-- [ ] Subcutaneous fat → `0.999 + 0.8548 × bodyFat%`
-- [ ] Visceral fat → bins of fat mass from the table above
-- [ ] Metabolic age → fit a model on the 612 rows (weight / BMI / body fat / age)
-- [ ] Bump `CALC_VERSION` so stored *scale* measurements are recalculated
+- [x] Fat-free mass → Renpho weight + age model (male, 165 – 175 cm)
+- [x] Skeletal muscle → `0.6456 × FFM` (male; women keep Janssen + factor)
+- [x] Subcutaneous fat → `0.999 + 0.8548 × bodyFat%` (male)
+- [x] Visceral fat → bins of fat mass from the table above (male)
+- [x] Metabolic age → fitted on 617 rows (weight / body fat / age, reference profile)
+- [x] Bump `CALC_VERSION` (2 → 3) so stored *scale* measurements are recalculated
       (imported Renpho measurements are never recalculated)
 
 ---
@@ -115,26 +147,24 @@ Profile: male, born 1989-06-16, 170 cm.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 2026-11-22 13:46 | 61.10 | ~496 (est.) | – | 18.5 % | 49.8 | 52.7 % | 4 | 32 | 18.4 % | ❌ |
 | 2 | 2026-11-22 14:06 / 14:08 | 61.05 | 507 | – | 18.5 % | 49.8 | 52.7 % | 4 | – | 19.4 % | ❌ (2 min apart) |
-| 3 | | | | | | | | | | | |
-| 4 | | | | | | | | | | | |
-| 5 | | | | | | | | | | | |
-| 6 | | | | | | | | | | | |
+| 3–9 | 2026-11-24 … 11-30 | 58.10 – 58.75 | 495 – 506 | – | 16.3 – 16.8 % | 48.6 – 48.9 | 53.8 – 54.0 % | 3 | 33 | 15.6 – 16.8 % (old) | ✅ (see §2a) |
 
 ---
 
 ## 6. Current model (for reference)
 
-`BodyCompositionCalculator` (`CALC_VERSION = 2`):
+`BodyCompositionCalculator` (`CALC_VERSION = 3`). A valid impedance (150 – 1500 Ω) is still
+required — it proves a barefoot step-on.
 
-| Step | Formula | Constant |
+| Step | Male, 165 – 175 cm (Renpho model) | Everyone else |
 |---|---|---|
-| FFM | Sun et al. 2003 × `FFM_CALIBRATION` | 0.9396 |
-| Water | FFM × `HYDRATION_FRACTION` | 0.7214 |
-| Bone | FFM × `BONE_FRACTION` | 0.05 |
-| Skeletal muscle | Janssen 2000 × `SKELETAL_MUSCLE_CALIBRATION` | 1.0855 |
-| Visceral share | literature age curve × 0.71, rating = kg / 0.25 | |
-| BMR | 370 + 21.6 × FFM | |
-| Metabolic age | (Mifflin without age − BMR) / 5 | |
+| FFM | 28.17144 + 0.38807·W − 0.05674·age | Sun 2003 × `FFM_CALIBRATION` (0.9396) |
+| Water / bone | FFM × 0.7214 / × 0.05 | same |
+| Skeletal muscle | 0.6456 × FFM (all men) | women: Janssen 2000 × 1.0855 |
+| Subcutaneous | 0.999 + 0.8548 × BF (all men) | women: literature visceral share × 0.71 |
+| Visceral rating | fat-mass thresholds (all men) | women: visceral kg / 0.25 |
+| BMR | 370 + 21.6 × FFM | same |
+| Metabolic age | −127.44 + 3.1461·W − 4.6189·BF + 1.4511·age | (Mifflin without age − BMR) / 5 |
 
 Sun 2003 (male): `FFM = −10.68 + 0.65·H²/R + 0.26·W + 0.02·R` (H in cm, R in Ω, W in kg).
 
