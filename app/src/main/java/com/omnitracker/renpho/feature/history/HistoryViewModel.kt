@@ -1,5 +1,7 @@
 package com.omnitracker.renpho.feature.history
 
+import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,6 +9,8 @@ import androidx.navigation.toRoute
 import com.omnitracker.renpho.R
 import com.omnitracker.renpho.core.presentation.Metric
 import com.omnitracker.renpho.core.presentation.UnitFormatter
+import com.omnitracker.renpho.data.healthconnect.HealthConnectAvailability
+import com.omnitracker.renpho.data.healthconnect.HealthConnectSync
 import com.omnitracker.renpho.domain.MeasurementDataSource
 import com.omnitracker.renpho.domain.UserPreferences
 import com.omnitracker.renpho.domain.model.Measurement
@@ -19,6 +23,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -26,6 +31,7 @@ import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
 
 enum class TimeRange(val label: Int, val duration: Duration?) {
     WEEK(R.string.range_week, Duration.ofDays(7)),
@@ -59,6 +65,7 @@ data class HistoryState(
     val goal: Float? = null,
     val stats: HistoryStatsUi? = null,
     val items: List<HistoryItemUi> = emptyList(),
+    val isSyncing: Boolean = false,
 )
 
 sealed interface HistoryAction {
@@ -66,23 +73,30 @@ sealed interface HistoryAction {
     data class OnRangeSelect(val range: TimeRange) : HistoryAction
     data class OnItemClick(val id: Long) : HistoryAction
     data object OnAddClick : HistoryAction
+    data object OnSyncHealthConnectClick : HistoryAction
+    data class OnHealthPermissionsResult(val granted: Set<String>) : HistoryAction
 }
 
 sealed interface HistoryEvent {
     data class NavigateToDetail(val id: Long) : HistoryEvent
     data object NavigateToAdd : HistoryEvent
+    data class RequestHealthPermissions(val permissions: Set<String>) : HistoryEvent
+    data class OpenIntent(val intent: Intent) : HistoryEvent
+    data class ShowMessage(@StringRes val message: Int, val count: Int? = null) : HistoryEvent
 }
 
 class HistoryViewModel(
     savedStateHandle: SavedStateHandle,
-    measurements: MeasurementDataSource,
+    private val measurements: MeasurementDataSource,
     preferences: UserPreferences,
+    private val healthConnect: HealthConnectSync,
 ) : ViewModel() {
 
     private val initialMetric = savedStateHandle.toRoute<HistoryRoute>().metric
         ?.let { runCatching { Metric.valueOf(it) }.getOrNull() } ?: Metric.WEIGHT
 
     private val selection = MutableStateFlow(initialMetric to TimeRange.MONTH)
+    private val isSyncing = MutableStateFlow(false)
 
     private val _events = Channel<HistoryEvent>()
     val events = _events.receiveAsFlow()
@@ -92,8 +106,9 @@ class HistoryViewModel(
         preferences.profile,
         preferences.settings,
         selection,
-    ) { list, profile, settings, (metric, range) ->
-        buildState(list, profile, settings.weightUnit, metric, range)
+        isSyncing,
+    ) { list, profile, settings, (metric, range), syncing ->
+        buildState(list, profile, settings.weightUnit, metric, range).copy(isSyncing = syncing)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryState(metric = initialMetric))
 
     fun onAction(action: HistoryAction) {
@@ -102,6 +117,55 @@ class HistoryViewModel(
             is HistoryAction.OnRangeSelect -> selection.update { it.copy(second = action.range) }
             is HistoryAction.OnItemClick -> viewModelScope.launch { _events.send(HistoryEvent.NavigateToDetail(action.id)) }
             HistoryAction.OnAddClick -> viewModelScope.launch { _events.send(HistoryEvent.NavigateToAdd) }
+            HistoryAction.OnSyncHealthConnectClick -> startHealthConnectSync()
+            is HistoryAction.OnHealthPermissionsResult -> viewModelScope.launch {
+                if (action.granted.intersect(healthConnect.permissions).isEmpty()) {
+                    _events.send(HistoryEvent.ShowMessage(R.string.hc_permission_denied))
+                } else {
+                    syncToHealthConnect()
+                }
+            }
+        }
+    }
+
+    private fun startHealthConnectSync() {
+        if (isSyncing.value) return
+        viewModelScope.launch {
+            when (healthConnect.availability()) {
+                HealthConnectAvailability.UNSUPPORTED ->
+                    _events.send(HistoryEvent.ShowMessage(R.string.hc_unsupported))
+                HealthConnectAvailability.NEEDS_INSTALL ->
+                    _events.send(HistoryEvent.OpenIntent(healthConnect.installIntent()))
+                HealthConnectAvailability.AVAILABLE -> {
+                    val granted = runCatching { healthConnect.grantedPermissions() }.getOrDefault(emptySet())
+                    if (granted.isEmpty()) {
+                        // First time (or access revoked): ask, then sync from OnHealthPermissionsResult
+                        _events.send(HistoryEvent.RequestHealthPermissions(healthConnect.permissions))
+                    } else {
+                        syncToHealthConnect()
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun syncToHealthConnect() {
+        if (isSyncing.value) return
+        isSyncing.value = true
+        try {
+            val all = measurements.observeAll().first()
+            if (all.isEmpty()) {
+                _events.send(HistoryEvent.ShowMessage(R.string.hc_sync_nothing))
+            } else {
+                val count = healthConnect.sync(all)
+                _events.send(HistoryEvent.ShowMessage(R.string.hc_sync_done, count))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _events.send(HistoryEvent.ShowMessage(R.string.hc_sync_failed))
+        } finally {
+            isSyncing.value = false
         }
     }
 

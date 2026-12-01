@@ -1,5 +1,7 @@
 package com.omnitracker.renpho.feature.history
 
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Sync
 import com.omnitracker.renpho.domain.model.MeasurementSource
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -28,18 +31,25 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -50,9 +60,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.omnitracker.renpho.R
 import com.omnitracker.renpho.core.presentation.Metric
 import com.omnitracker.renpho.core.presentation.ObserveAsEvents
+import com.omnitracker.renpho.data.healthconnect.HealthConnectSync
+import kotlinx.coroutines.launch
 import com.omnitracker.renpho.ui.components.ChartPoint
 import com.omnitracker.renpho.ui.components.TrendChart
 import com.omnitracker.renpho.ui.theme.RenphoTheme
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -60,15 +73,32 @@ fun HistoryRoot(
     onMeasurementClick: (Long) -> Unit,
     onAddManual: () -> Unit,
     viewModel: HistoryViewModel = koinViewModel(),
+    healthConnect: HealthConnectSync = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val permissionLauncher = rememberLauncherForActivityResult(healthConnect.permissionContract()) { granted ->
+        viewModel.onAction(HistoryAction.OnHealthPermissionsResult(granted))
+    }
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
             is HistoryEvent.NavigateToDetail -> onMeasurementClick(event.id)
             HistoryEvent.NavigateToAdd -> onAddManual()
+            is HistoryEvent.RequestHealthPermissions -> permissionLauncher.launch(event.permissions)
+            is HistoryEvent.OpenIntent -> try {
+                context.startActivity(event.intent)
+            } catch (_: ActivityNotFoundException) {
+                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.hc_unsupported)) }
+            }
+            is HistoryEvent.ShowMessage -> {
+                val text = if (event.count != null) context.getString(event.message, event.count) else context.getString(event.message)
+                scope.launch { snackbarHostState.showSnackbar(text) }
+            }
         }
     }
-    HistoryScreen(state = state, onAction = viewModel::onAction)
+    HistoryScreen(state = state, onAction = viewModel::onAction, snackbarHostState = snackbarHostState)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,9 +106,30 @@ fun HistoryRoot(
 fun HistoryScreen(
     state: HistoryState,
     onAction: (HistoryAction) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.history_title)) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.history_title)) },
+                actions = {
+                    IconButton(
+                        onClick = { onAction(HistoryAction.OnSyncHealthConnectClick) },
+                        enabled = !state.isSyncing,
+                    ) {
+                        if (state.isSyncing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(Icons.Filled.Sync, contentDescription = stringResource(R.string.history_sync_hc))
+                        }
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             FloatingActionButton(onClick = { onAction(HistoryAction.OnAddClick) }) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_title))

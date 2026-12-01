@@ -121,6 +121,15 @@
     <string name="history_avg">Average</string>
     <string name="history_change">Change</string>
     <string name="history_measurements">Measurements</string>
+    <string name="history_sync_hc">Sync to Health Connect</string>
+    <string name="hc_syncing">Syncing to Health Connect…</string>
+    <string name="hc_sync_done">%1$d measurements synced to Health Connect</string>
+    <string name="hc_sync_nothing">No measurements to sync</string>
+    <string name="hc_sync_failed">Sync to Health Connect failed</string>
+    <string name="hc_permission_denied">Health Connect access was not granted</string>
+    <string name="hc_unsupported">Health Connect is not available on this device</string>
+    <string name="hc_rationale_title">Health Connect</string>
+    <string name="hc_rationale_body">This app writes your weight and body composition measurements (weight, body fat, bone mass, body water, lean body mass and basal metabolic rate) to Health Connect, only when you tap \"Sync to Health Connect\" in History.\n\nThe app does not read any data from Health Connect, and your data is never sent to any server. You can revoke access at any time in the Health Connect settings.</string>
     <string name="history_chart_hint">Pinch to zoom · tap or drag to inspect · double-tap to reset</string>
     <string name="source_scale">Scale</string>
     <string name="source_manual">Manual</string>

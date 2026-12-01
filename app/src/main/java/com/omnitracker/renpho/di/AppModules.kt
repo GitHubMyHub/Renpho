@@ -8,6 +8,7 @@ import com.omnitracker.renpho.background.BackgroundMeasureSync
 import com.omnitracker.renpho.background.BackgroundMeasurer
 import com.omnitracker.renpho.background.BackgroundScanRegistrar
 import com.omnitracker.renpho.background.CompanionLink
+import com.omnitracker.renpho.data.healthconnect.HealthConnectSync
 import com.omnitracker.renpho.data.importdata.MeasurementImporter
 import com.omnitracker.renpho.domain.MeasurementRecorder
 import com.omnitracker.renpho.feature.importdata.ImportViewModel
@@ -51,6 +52,7 @@ val dataModule = module {
     single { PendingImport() }
     single { MeasurementImporter(get(), get()) }
     singleOf(::BackgroundMeasureSync)
+    single { HealthConnectSync(androidContext()) }
     single {
         Room.databaseBuilder(androidContext(), MeasurementDatabase::class.java, "measurements.db")
             .addMigrations(MeasurementDatabase.MIGRATION_1_2, MeasurementDatabase.MIGRATION_2_3)

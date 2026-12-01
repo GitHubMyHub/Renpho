@@ -8,7 +8,9 @@ plugins {
 android {
     namespace = "com.omnitracker.renpho"
     compileSdk {
-        version = release(37)
+        version = release(37) {
+            minorApiLevel = 2
+        }
     }
 
     defaultConfig {
@@ -62,6 +64,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.health.connect.client)
 
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
